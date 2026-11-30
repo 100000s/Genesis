@@ -55,6 +55,11 @@ contract GenesisIdentityRegistry {
         verifier = IZkVerifier(verifierAddress);
     }
 
+    function setVerifier(address verifierAddress) external onlyOwner {
+        require(verifierAddress != address(0), "Identity: zero verifier");
+        verifier = IZkVerifier(verifierAddress);
+    }
+
     /// @notice Register identity with fingerprint commitment (via ZK proof)
     function registerIdentity(
         uint16 jurisdiction,
@@ -66,7 +71,6 @@ contract GenesisIdentityRegistry {
         require(!identities[msg.sender].active, "Identity: already registered");
         require(jurisdiction > 0 && jurisdiction <= 50, "Identity: invalid jurisdiction");
 
-        // Verify ZK proof
         require(
             verifier.verifyProof(proof, keccak256("Identity"), nullifier),
             "Identity: invalid proof"
@@ -96,7 +100,6 @@ contract GenesisIdentityRegistry {
         require(identities[user].active, "Identity: user not registered");
         require(!nullifierUsed[nullifier], "Identity: nullifier reused");
 
-        // Verify ZK proof
         require(
             verifier.verifyProof(proof, bytes32(uint256(kind)), nullifier),
             "Identity: invalid proof"
@@ -123,11 +126,9 @@ contract GenesisIdentityRegistry {
     function canClaim(address user, uint8 kind) external view returns (bool) {
         if (!identities[user].active) return false;
 
-        // Federal claims require Citizenship credential
         if (kind == 0) {
             return credentials[user][Credential.Citizenship].valid;
         }
-        // State claims require Residence credential
         if (kind == 1) {
             return credentials[user][Credential.Residence].valid;
         }
@@ -153,7 +154,6 @@ contract GenesisIdentityRegistry {
         require(identities[msg.sender].active, "Identity: not registered");
         require(!nullifierUsed[nullifier], "Identity: nullifier reused");
 
-        // Verify ZK proof
         require(
             verifier.verifyProof(proof, keccak256("Fingerprint"), nullifier),
             "Identity: invalid proof"
