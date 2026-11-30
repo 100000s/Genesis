@@ -76,6 +76,11 @@ contract GenesisEscrow is ReentrancyGuard, Ownable {
         zkVerifier = IZkSBTVerifier(verifier);
     }
 
+    function setZkVerifier(address verifier_) external onlyOwner {
+        require(verifier_ != address(0), "Escrow: zero verifier");
+        zkVerifier = IZkSBTVerifier(verifier_);
+    }
+
     function setArbitratorCredentialType(bytes32 credentialType) external onlyOwner {
         arbitratorCredentialType = credentialType;
     }
