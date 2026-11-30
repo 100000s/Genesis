@@ -17,6 +17,10 @@ interface IGenesisOracleRatios {
     function getBaseGrowthMultiplier() external view returns (uint256);
 }
 
+interface IWorldGovernmentBinding {
+    function isBound(address wallet) external view returns (bool);
+}
+
 /// @notice GenesisIssuance: Pull-based minting for federal/state budget-derived claims
 /// with soft daily rolling caps scaled by prior withdrawal velocity and claimant count.
 ///
@@ -45,6 +49,7 @@ contract GenesisIssuance {
     IGenesisIdentity public immutable identity;
     IGenesisOracleRatios public immutable oracle;
     address public workerSplit;
+    address public worldBinding;
 
     uint256 public bootstrapWithdrawals;
     uint256 public bootstrapMinted;
@@ -76,6 +81,7 @@ contract GenesisIssuance {
     event Rolling30DayVolumeUpdated(uint256 rolling30DayVolume_, uint256 twapMultiplier);
     event ReferrerSet(address indexed account, address indexed referrer);
     event ReferralRewardMinted(address indexed referrer, address indexed referred, uint256 amount);
+    event WorldBindingUpdated(address indexed binding);
 
     modifier onlyOwner() { require(msg.sender == owner, "Issuance: owner only"); _; }
     modifier onlyWorker() { require(msg.sender == workerSplit, "Issuance: worker only"); _; }
@@ -97,6 +103,11 @@ contract GenesisIssuance {
         workerSplit = worker;
     }
 
+    function setWorldBinding(address binding) external onlyOwner {
+        worldBinding = binding;
+        emit WorldBindingUpdated(binding);
+    }
+
     function setReferrer(address account, address referrer) external {
         require(account != address(0) && referrer != address(0), "Issuance: zero address");
         require(account != referrer, "Issuance: self-referral");
@@ -108,8 +119,6 @@ contract GenesisIssuance {
     }
 
     function currentYear() public view returns (uint256) {
-        // Preserve the launch-year 50/50 entitlement through July 1, 2027;
-        // thereafter continue the pre-existing calendar/ALFRED year calculation.
         if (block.timestamp < LAUNCH_CLAIM_END) return LAUNCH_YEAR;
         if (block.timestamp < 1767225600) return LAUNCH_YEAR;
         return LAUNCH_YEAR + (block.timestamp - 1767225600) / 365 days;
@@ -250,6 +259,9 @@ contract GenesisIssuance {
         _applyRatio(year, kind == FEDERAL ? FEDERAL : stateId);
         uint256 available = kind == FEDERAL ? availableFederal(msg.sender) : availableState(msg.sender, stateId);
         require(available > 0, "Issuance: no available balance");
+        if (worldBinding != address(0)) {
+            require(IWorldGovernmentBinding(worldBinding).isBound(msg.sender), "Issuance: World+Gov not bound");
+        }
         if (!dayClaimedAlready[dayId][msg.sender]) { dayClaimedAlready[dayId][msg.sender] = true; currentDayClaimants++; }
         uint256 dailyLimit = getIndividualDailyLimit();
         uint256 toMint = amount;
